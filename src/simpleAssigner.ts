@@ -104,27 +104,34 @@ function calculatePriorityScore(
   priorityConfig: PriorityAllocation
 ): number {
   const urgencyScore = (task.urgency / 100) * priorityConfig.urgency;
-  const deadlineScore = calculateDeadlineScore(task.deadline) * priorityConfig.deadline;
+  const deadlineScore = calculateDeadlineScore(task.deadline, task.createDateTime) * priorityConfig.deadline;
   const complexityScore = calculateComplexityScore(task.caseType) * priorityConfig.complexity;
   return urgencyScore + deadlineScore + complexityScore;
 }
 
 /**
  * Calculate deadline urgency score (0-1 scale)
- * Optimized for typical 2-day deadline window
+ * Based on exact ratio: elapsed time / total time from creation to deadline
  */
-function calculateDeadlineScore(deadline: string): number {
+function calculateDeadlineScore(deadline: string, createDateTime: string): number {
   const now = new Date().getTime();
   const deadlineTime = new Date(deadline).getTime();
-  const hoursDiff = (deadlineTime - now) / (1000 * 60 * 60); // Use hours instead of days
+  const createTime = new Date(createDateTime).getTime();
   
-  if (hoursDiff <= 0) return 1.0;      // Overdue
-  if (hoursDiff <= 6) return 0.9;      // Due within 6 hours
-  if (hoursDiff <= 12) return 0.8;     // Due within 12 hours
-  if (hoursDiff <= 24) return 0.7;     // Due within 1 day
-  if (hoursDiff <= 36) return 0.5;     // Due within 1.5 days
-  if (hoursDiff <= 48) return 0.3;     // Due within 2 days
-  return 0.1;                          // Due later than 2 days
+  // If overdue, maximum urgency
+  if (now >= deadlineTime) return 1.0;
+  
+  const totalDuration = deadlineTime - createTime; // Total time window
+  const elapsedTime = now - createTime;           // Time already passed
+  
+  // Handle edge cases to prevent negative values
+  if (totalDuration <= 0) return 1.0;  // Invalid duration (deadline before/at creation)
+  if (elapsedTime <= 0) return 0.0;    // Task created in future or just created
+  
+  const timeRatio = elapsedTime / totalDuration;  // 0.0 to 1.0
+  
+  // Ensure ratio is between 0 and 1 (should be already, but safety check)
+  return timeRatio;
 }
 
 /**
